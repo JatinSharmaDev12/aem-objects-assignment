@@ -1,0 +1,6 @@
+{
+  "user.mapping":[
+    "training.core:content-reader=[newshub-content-reader]",
+    "training.core:content-writer=[newshub-content-writer]"
+  ]
+}
