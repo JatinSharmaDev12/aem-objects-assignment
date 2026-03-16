@@ -17,7 +17,15 @@ import java.util.*;
 
 import static org.apache.xmlbeans.impl.util.XsTypeConverter.printDateTime;
 
-@Component(service = Runnable.class , immediate = true)
+@Component(
+        service = Runnable.class ,
+        immediate = true,
+        property = {
+        "scheduler.expression=0 0 3 * * ?",
+        "scheduler.concurrent=false"
+        }
+
+)
 @Designate(ocd=ArticleArchiverConfig.class)
 public class ArticleArchiveScheduler implements Runnable  {
 
