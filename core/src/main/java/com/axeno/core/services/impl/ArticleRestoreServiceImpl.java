@@ -2,6 +2,9 @@ package com.axeno.core.services.impl;
 
 import com.axeno.core.services.ArticleRestoreService;
 import com.axeno.core.services.ServiceUserResolverService;
+import com.day.cq.replication.ReplicationActionType;
+import com.day.cq.replication.ReplicationException;
+import com.day.cq.replication.Replicator;
 import com.day.cq.wcm.api.Page;
 import com.day.cq.wcm.api.PageManager;
 import com.day.cq.wcm.api.WCMException;
@@ -14,6 +17,8 @@ import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.jcr.Session;
+
 @Component(service = ArticleRestoreService.class)
 public class ArticleRestoreServiceImpl implements ArticleRestoreService {
 
@@ -23,6 +28,11 @@ public class ArticleRestoreServiceImpl implements ArticleRestoreService {
 
     @Reference
     private ServiceUserResolverService resolverService;
+
+
+    @Reference
+    private Replicator replicator;
+
 
     @Override
     public JsonObject restoreArticle(String archivePath) {
@@ -51,21 +61,21 @@ public class ArticleRestoreServiceImpl implements ArticleRestoreService {
                 return buildErrorResponse("Restore failed: A page already exists at " + originalPath);
             }
 
-            pageManager.move(
-                    archivedPage,
-                    originalPath,
-                    null,
-                    false,
-                    false,
-                    null
-            );
+            pageManager.move(archivedPage, originalPath, null, false, false, null);
 
+            Session session = resolver.adaptTo(Session.class);
+
+            replicator.replicate(session, ReplicationActionType.ACTIVATE, originalPath);
+            replicator.replicate(session, ReplicationActionType.DEACTIVATE, archivePath);
             resolver.commit();
             return buildSuccessResponse(archivePath, originalPath);
 
         } catch (PersistenceException | WCMException e) {
             LOG.error("Error restoring article {}", archivePath, e);
             return buildErrorResponse("Restore operation failed: " + e.getMessage());
+        } catch (ReplicationException e) {
+            LOG.error("Error Restoring article on publish instance {}",archivePath,e);
+            return buildErrorResponse("Restore operation failed on Publish Instance : " + e.getMessage());
         }
     }
 
