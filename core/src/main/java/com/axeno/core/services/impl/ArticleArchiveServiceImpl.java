@@ -2,6 +2,9 @@ package com.axeno.core.services.impl;
 
 import com.axeno.core.services.ArticleArchiveService;
 import com.axeno.core.services.ServiceUserResolverService;
+import com.day.cq.replication.ReplicationActionType;
+import com.day.cq.replication.ReplicationException;
+import com.day.cq.replication.Replicator;
 import com.day.cq.wcm.api.Page;
 import com.day.cq.wcm.api.PageManager;
 import com.day.cq.wcm.api.WCMException;
@@ -15,6 +18,8 @@ import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.jcr.Session;
+
 @Component(service = ArticleArchiveService.class)
 public class ArticleArchiveServiceImpl implements ArticleArchiveService {
 
@@ -26,6 +31,9 @@ public class ArticleArchiveServiceImpl implements ArticleArchiveService {
 
     @Reference
     private ServiceUserResolverService resolverService;
+
+    @Reference
+    private Replicator replicator;
 
     @Override
     public JsonObject archiveArticle(String articlePath) {
@@ -67,16 +75,24 @@ public class ArticleArchiveServiceImpl implements ArticleArchiveService {
 
             moveArticleToArchive(pageManager, articlePage, destinationPath);
 
+            Session session = resolver.adaptTo(Session.class);
+
+            replicator.replicate(session, ReplicationActionType.DEACTIVATE, articlePath);
+            replicator.replicate(session, ReplicationActionType.ACTIVATE, destinationPath);
+
             resolver.commit();
 
             return buildSuccessResponse(articlePath, destinationPath);
 
         } catch (PersistenceException e) {
             LOG.error("Persistence error while archiving article {}", articlePath, e);
-            return buildErrorResponse("Failed to archive article");
+            return buildErrorResponse("Failed to archive article : issues in resolver");
         } catch (WCMException e) {
-            LOG.error("Unexpected error while archiving article {}", articlePath, e);
-            return buildErrorResponse("Unexpected error while archiving article");
+            LOG.error("Unexpected error while moving article {}", articlePath, e);
+            return buildErrorResponse("Unexpected error while moving  article");
+        } catch (ReplicationException e) {
+            LOG.error("Error in Replicating article on publish Instance {}", articlePath, e);
+            return buildErrorResponse("Failed to archive article : Error in Replicating article on publish Instance ");
         }
     }
 
@@ -95,6 +111,8 @@ public class ArticleArchiveServiceImpl implements ArticleArchiveService {
     private void moveArticleToArchive(PageManager pageManager, Page articlePage, String destinationPath) throws WCMException {
 
         pageManager.move(articlePage, destinationPath, null, false, false, null);
+
+
 
     }
 
